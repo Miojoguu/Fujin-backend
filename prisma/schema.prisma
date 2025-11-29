@@ -1,0 +1,180 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+
+enum TemperatureUnit {
+  C
+  F
+}
+
+enum SpeedUnit {
+  kph
+  mph
+}
+
+enum HourFormat {
+  h12 
+  h24 
+}
+
+
+
+model User {
+  id           String  @id @default(uuid())
+  email        String  @unique
+  name         String?
+  passwordHash String? @map("password_hash")
+  provider     String  @default("local")
+  providerId   String? @map("provider_id")
+  
+  pushToken    String? @unique 
+
+  preferences UserPreference?
+  locations   UserLocation[]
+  alerts      UserAlert[]
+
+  @@unique([provider, providerId])
+}
+
+model UserPreference {
+  id             String          @id @default(uuid())
+  userId         String          @unique
+  unitTemp       TemperatureUnit @default(C)
+  unitSpeed      SpeedUnit       @default(mph)
+  hourFormat     HourFormat      @default(h24)
+  simplifiedMode Boolean         @default(false)
+
+  user User @relation(fields: [userId], references: [id])
+}
+
+model UserLocation {
+  id     String  @id @default(uuid())
+  userId String
+  name   String? 
+
+  
+  latitude  Float
+  longitude Float
+
+  user        User          @relation(fields: [userId], references: [id])
+  weatherData WeatherData[]
+  alerts      UserAlert[]
+}
+
+
+
+model WeatherData {
+  id         String   @id @default(uuid())
+  locationId String
+  timestamp  DateTime @default(now())
+
+  
+  temperature   Float?
+  feelsLike     Float?
+  humidity      Int?
+  windSpeed     Float?
+  windDirection String? 
+  rainProb      Float? 
+  uvIndex       Float?
+  pressure      Float?
+  dewPoint      Float?
+
+
+
+  conditionText String? 
+  iconUrl       String? 
+  airQuality AirQuality?
+
+  location  UserLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  forecasts Forecast[]
+}
+
+
+model AirQuality {
+  id            String @id @default(uuid())
+  weatherDataId String @unique
+  co            Float?
+  no2           Float?
+  o3            Float?
+  so2           Float?
+  pm2_5         Float?
+  pm10          Float?
+  usEpaIndex    Int?
+
+  weatherData WeatherData @relation(fields: [weatherDataId], references: [id], onDelete: Cascade)
+}
+
+model Forecast {
+  id            String   @id @default(uuid())
+  weatherDataId String
+  date          DateTime 
+
+  
+  minTemp   Float?
+  maxTemp   Float?
+  rainProb  Float? 
+  humidity  Int?
+  uvIndex   Float?
+  sunrise   String? 
+  sunset    String?
+  moonPhase String? 
+
+  weatherData WeatherData @relation(fields: [weatherDataId], references: [id], onDelete: Cascade)
+
+  
+  hourlyData HourlyForecast[]
+}
+
+
+model HourlyForecast {
+  id         String   @id @default(uuid())
+  forecastId String 
+  time       DateTime 
+
+  temp      Float?
+  windSpeed Float?
+  humidity  Int?
+  rainProb  Int? 
+  condition String? 
+  iconUrl   String?
+
+  forecast Forecast @relation(fields: [forecastId], references: [id], onDelete: Cascade)
+}
+
+
+enum AlertOperator {
+  GT 
+  LT 
+  GTE 
+  LTE 
+  EQ 
+}
+
+model UserAlert {
+  id         String        @id @default(uuid())
+  userId     String
+  locationId String
+  type       String
+  threshold  Float
+  operator   AlertOperator
+  timeOfDay  String?
+
+  user     User         @relation(fields: [userId], references: [id])
+  location UserLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
+}
+
+model OfficialAlert {
+  id          String   @id @default(uuid())
+  regionCode  String
+  title       String
+  description String
+  severity    String
+  startTime   DateTime
+  endTime     DateTime
+}
